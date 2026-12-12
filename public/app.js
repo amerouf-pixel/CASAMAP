@@ -1,0 +1,601 @@
+﻿let voiceEnabled = true;
+
+function speakText(text) {
+  if (!voiceEnabled || !('speechSynthesis' in window) || !text) return;
+  window.speechSynthesis.cancel();
+  const utter = new SpeechSynthesisUtterance(text);
+  utter.lang = 'fr-FR';
+  utter.rate = 1.02;
+  const voices = window.speechSynthesis.getVoices();
+  const frVoice = voices.find(v => v.lang && v.lang.toLowerCase().startsWith('fr'));
+  if (frVoice) utter.voice = frVoice;
+  window.speechSynthesis.speak(utter);
+}
+let startPoint = { lat: 33.5731, lng: -7.5898 };
+let activeMarkers = [];
+let startMarker = null;
+let trafficVisible = false;
+let is3D = false;
+
+const map = new maplibregl.Map({
+  container: 'map',
+  style: 'https://tiles.openfreemap.org/styles/positron',
+  center: [startPoint.lng, startPoint.lat],
+  zoom: 12.5,
+  pitch: 0,
+  antialias: true
+});
+
+map.addControl(new maplibregl.NavigationControl(), 'top-right');
+
+function setStartMarker(lat, lng, label) {
+  startPoint = { lat, lng };
+  if (startMarker) startMarker.remove();
+  startMarker = new maplibregl.Marker({ color: '#0f172a' })
+    .setLngLat([lng, lat])
+    .addTo(map);
+  document.getElementById('start-coords').textContent = label || `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+}
+
+map.on('load', async () => {
+  setStartMarker(startPoint.lat, startPoint.lng, 'Casablanca Centre');
+
+  // Ajouter les vrais batiments 3D OpenStreetMap (fluide, visible au zoom quartier)
+  const layers = map.getStyle().layers;
+  const labelLayerId = layers.find(l => l.type === 'symbol' && l.layout && l.layout['text-field'])?.id;
+
+  if (map.getSource('openmaptiles')) {
+    map.addLayer({
+      id: '3d-buildings',
+      source: 'openmaptiles',
+      'source-layer': 'building',
+      type: 'fill-extrusion',
+      minzoom: 14,
+      paint: {
+        'fill-extrusion-color': '#cbd5e1',
+        'fill-extrusion-height': ['coalesce', ['get', 'render_height'], 12],
+        'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
+        'fill-extrusion-opacity': 0.72
+      }
+    }, labelLayerId);
+  }
+
+  try {
+    const st = await (await fetch('/api/status')).json();
+    if (st.trafficLive) {
+      document.getElementById('btn-traffic').classList.remove('hidden');
+      map.addSource('traffic-tiles', {
+        type: 'raster',
+        tiles: ['/api/traffic-tile/{z}/{x}/{y}.png'],
+        tileSize: 256
+      });
+      map.addLayer({
+        id: 'traffic-layer',
+        type: 'raster',
+        source: 'traffic-tiles',
+        layout: { visibility: 'none' },
+        paint: { 'raster-opacity': 0.75 }
+      }, labelLayerId);
+    }
+  } catch (_) {}
+});
+
+map.on('click', (e) => setStartMarker(e.lngLat.lat, e.lngLat.lng));
+
+// Bouton Vue 2D / 3D
+document.getElementById('btn-3d').addEventListener('click', (e) => {
+  is3D = !is3D;
+  e.target.classList.toggle('active', is3D);
+  map.easeTo({
+    pitch: is3D ? 55 : 0,
+    bearing: is3D ? -15 : 0,
+    zoom: is3D ? Math.max(map.getZoom(), 15.2) : map.getZoom(),
+    duration: 700
+  });
+});
+
+document.getElementById('btn-traffic').addEventListener('click', (e) => {
+  trafficVisible = !trafficVisible;
+  e.target.classList.toggle('active', trafficVisible);
+  if (map.getLayer('traffic-layer')) {
+    map.setLayoutProperty('traffic-layer', 'visibility', trafficVisible ? 'visible' : 'none');
+  }
+});
+
+async function runSearch() {
+  const q = document.getElementById('search-input').value.trim();
+  if (!q) return;
+  const res = await fetch(`/api/geocode?q=${encodeURIComponent(q)}`);
+  const items = await res.json();
+  if (items.length === 0) return alert('Quartier ou rue introuvable à Casablanca.');
+  const first = items[0];
+  setStartMarker(first.lat, first.lng, first.label);
+  map.flyTo({ center: [first.lng, first.lat], zoom: 15 });
+}
+
+document.getElementById('btn-search').addEventListener('click', runSearch);
+document.getElementById('search-input').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') runSearch();
+});
+
+document.getElementById('btn-gps').addEventListener('click', () => {
+  if (!navigator.geolocation) return alert('GPS non supporté.');
+  navigator.geolocation.getCurrentPosition(pos => {
+    setStartMarker(pos.coords.latitude, pos.coords.longitude, 'Ma position GPS');
+    map.flyTo({ center: [pos.coords.longitude, pos.coords.latitude], zoom: 15 });
+  }, () => alert('Impossible de récupérer votre position.'));
+});
+
+async function openPlacePopup(stop, index) {
+  speakText('Direction étape ' + (index + 1) + ' : ' + stop.name + (stop.street ? ', ' + stop.street : '') + '.');
+  const popup = new maplibregl.Popup({ offset: 18 })
+    .setLngLat([stop.lng, stop.lat])
+    .setHTML(`<div class="popup-card"><h3>${index + 1}. ${stop.name}</h3><p>${stop.categoryLabel}${stop.street ? ' • ' + stop.street : ''}</p><p>Vérification photo...</p></div>`)
+    .addTo(map);
+
+  try {
+    const params = new URLSearchParams({ name: stop.name, lat: stop.lat, lng: stop.lng, website: stop.website || '' });
+    const res = await fetch(`/api/place-photo?${params}`);
+    const data = await res.json();
+    const imgHtml = data.photoUrl ? `<img src="${data.photoUrl}" alt="${stop.name}" />` : '';
+    const gmapsUrl = `https://www.google.com/maps/dir/?api=1&destination=${stop.lat},${stop.lng}`;
+
+    popup.setHTML(`
+      <div class="popup-card">
+        ${imgHtml}
+        <h3>${index + 1}. ${stop.name}</h3>
+        <p>${stop.categoryLabel}${stop.street ? ' • ' + stop.street : ''}</p>
+        <a href="${gmapsUrl}" target="_blank">Ouvrir l'itinéraire GPS</a>
+      </div>
+    `);
+  } catch (_) {}
+}
+
+document.getElementById('btn-optimize').addEventListener('click', async () => {
+  const btn = document.getElementById('btn-optimize');
+  btn.disabled = true;
+  btn.textContent = 'Calcul en cours...';
+
+  if (!window.selectedTargets || window.selectedTargets.length === 0) { btn.disabled = false; btn.textContent = 'Calculer la boucle optimale'; return alert('Ajoutez au moins un commerce ou un point d\'arrivée.'); }
+
+  try {
+    const res = await fetch('/api/optimize', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ startLat: startPoint.lat, startLng: startPoint.lng, targets: window.selectedTargets })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Erreur serveur');
+
+    activeMarkers.forEach(m => m.remove());
+    activeMarkers = [];
+    if (map.getSource('route')) {
+      map.removeLayer('route-line');
+      map.removeSource('route');
+    }
+
+    if (data.geometry) {
+      map.addSource('route', { type: 'geojson', data: { type: 'Feature', geometry: data.geometry } });
+      map.addLayer({
+        id: 'route-line',
+        type: 'line',
+        source: 'route',
+        layout: { 'line-join': 'round', 'line-cap': 'round' },
+        paint: { 'line-color': '#0284C7', 'line-width': 4.5, 'line-opacity': 0.9 }
+      });
+    }
+
+    const listEl = document.getElementById('stops-list');
+    listEl.innerHTML = '';
+    const bounds = new maplibregl.LngLatBounds();
+    bounds.extend([startPoint.lng, startPoint.lat]);
+
+    data.stops.forEach((stop, idx) => {
+      const el = document.createElement('div');
+      el.className = 'marker-dot';
+      el.style.backgroundColor = stop.color;
+      el.textContent = idx + 1;
+      el.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        openPlacePopup(stop, idx);
+      });
+
+      const marker = new maplibregl.Marker({ element: el }).setLngLat([stop.lng, stop.lat]).addTo(map);
+      activeMarkers.push(marker);
+      bounds.extend([stop.lng, stop.lat]);
+
+      const li = document.createElement('li');
+      li.className = 'stop-item';
+      li.innerHTML = `
+        <div class="badge" style="background:${stop.color}">${idx + 1}</div>
+        <div class="stop-info">
+          <strong>${stop.name}</strong>
+          <span>${stop.categoryLabel}</span>
+        </div>
+      `;
+      li.addEventListener('click', () => {
+        map.flyTo({ center: [stop.lng, stop.lat], zoom: 16, pitch: is3D ? 55 : 0 });
+        openPlacePopup(stop, idx);
+      });
+      listEl.appendChild(li);
+    });
+
+    map.fitBounds(bounds, { padding: 60 });
+
+    document.getElementById('res-time').textContent = `${data.durationMin} min`;
+    document.getElementById('res-delay').textContent = data.trafficDelayMin > 0
+      ? `Dont +${data.trafficDelayMin} min bouchons`
+      : data.trafficSource;
+    document.getElementById('res-dist').textContent = `${data.distanceKm} km`;
+    document.getElementById('res-summary').textContent = data.aiSummary;
+    document.getElementById('results').classList.remove('hidden');
+
+    const gainText = data.savedMin > 0
+      ? 'Vous économisez ' + data.savedMin + ' minutes par rapport aux commerces les plus proches. '
+      : '';
+    const stopsSpeech = data.stops.map((s, i) => 'Étape ' + (i + 1) + ', ' + s.name).join('. ');
+    speakText('Boucle optimale calculée. ' + data.durationMin + ' minutes pour ' + data.distanceKm + ' kilomètres. ' + gainText + stopsSpeech + '.');
+  } catch (err) {
+    alert(err.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Calculer la boucle optimale';
+  }
+});
+
+// Bouton Webcams publiques (Windy)
+document.getElementById('btn-webcams').addEventListener('click', async (e) => {
+  webcamsVisible = !webcamsVisible;
+  e.target.classList.toggle('active', webcamsVisible);
+
+  webcamMarkers.forEach(m => m.remove());
+  webcamMarkers = [];
+  if (!webcamsVisible) return;
+
+  try {
+    const cams = await (await fetch('/api/webcams')).json();
+    if (cams.length === 0) {
+      alert('Aucune webcam publique active détectée autour de Casablanca pour le moment.');
+      return;
+    }
+    cams.forEach(cam => {
+      const el = document.createElement('div');
+      el.className = 'cam-dot';
+      el.textContent = 'CAM';
+      el.title = cam.title;
+      el.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        const imgHtml = cam.preview ? `<img src="${cam.preview}" alt="${cam.title}" />` : '';
+        const linkHtml = cam.player ? `<a href="${cam.player}" target="_blank">Voir le flux Windy</a>` : '';
+        new maplibregl.Popup({ offset: 16 })
+          .setLngLat([cam.lng, cam.lat])
+          .setHTML(`<div class="popup-card">${imgHtml}<h3>${cam.title}</h3><p>Webcam publique • Windy</p>${linkHtml}</div>`)
+          .addTo(map);
+      });
+      const marker = new maplibregl.Marker({ element: el }).setLngLat([cam.lng, cam.lat]).addTo(map);
+      webcamMarkers.push(marker);
+    });
+  } catch (_) {
+    alert('Impossible de charger les webcams.');
+  }
+});
+
+// Autocompletion Point de depart (des 2 caracteres)
+const searchInput = document.getElementById('search-input');
+const suggestionsEl = document.getElementById('search-suggestions');
+let suggestTimer = null;
+
+searchInput.addEventListener('input', () => {
+  clearTimeout(suggestTimer);
+  const q = searchInput.value.trim();
+  if (q.length < 2) {
+    suggestionsEl.classList.add('hidden');
+    suggestionsEl.innerHTML = '';
+    return;
+  }
+
+  suggestTimer = setTimeout(async () => {
+    try {
+      const res = await fetch(`/api/geocode?q=${encodeURIComponent(q)}`);
+      const items = await res.json();
+      if (!items.length) {
+        suggestionsEl.classList.add('hidden');
+        return;
+      }
+      suggestionsEl.innerHTML = '';
+      items.forEach(item => {
+        const li = document.createElement('li');
+        li.textContent = item.label;
+        li.addEventListener('click', () => {
+          searchInput.value = item.label;
+          suggestionsEl.classList.add('hidden');
+          setStartMarker(item.lat, item.lng, item.label);
+          map.flyTo({ center: [item.lng, item.lat], zoom: 15 });
+        });
+        suggestionsEl.appendChild(li);
+      });
+      suggestionsEl.classList.remove('hidden');
+    } catch (_) {}
+  }, 250);
+});
+
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('.search-wrapper')) {
+    suggestionsEl.classList.add('hidden');
+  }
+});
+
+// Bouton Webcams publiques (Windy)
+(function initWebcamsButton() {
+  const btn = document.getElementById('btn-webcams');
+  if (!btn) return;
+  let camMarkers = [];
+  let visible = false;
+
+  btn.addEventListener('click', async () => {
+    visible = !visible;
+    btn.classList.toggle('active', visible);
+    camMarkers.forEach(m => m.remove());
+    camMarkers = [];
+    if (!visible) return;
+
+    const oldText = btn.textContent;
+    btn.textContent = 'Chargement...';
+    try {
+      const res = await fetch('/api/webcams');
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Erreur Webcams');
+
+      const cams = data.webcams || [];
+      if (cams.length === 0) {
+        alert('Aucune webcam publique active trouvée dans un rayon de 150 km autour de Casablanca.');
+        visible = false;
+        btn.classList.remove('active');
+        return;
+      }
+
+      const bounds = new maplibregl.LngLatBounds();
+      cams.forEach(cam => {
+        const el = document.createElement('div');
+        el.className = 'cam-dot';
+        el.textContent = 'CAM';
+        el.title = cam.title;
+        el.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          const imgHtml = cam.preview ? `<img src="${cam.preview}" alt="${cam.title}" />` : '';
+          const linkHtml = cam.player ? `<a href="${cam.player}" target="_blank">Voir le flux Windy</a>` : '';
+          new maplibregl.Popup({ offset: 16 })
+            .setLngLat([cam.lng, cam.lat])
+            .setHTML(`<div class="popup-card">${imgHtml}<h3>${cam.title}</h3><p>Webcam publique • Windy</p>${linkHtml}</div>`)
+            .addTo(map);
+        });
+        const marker = new maplibregl.Marker({ element: el }).setLngLat([cam.lng, cam.lat]).addTo(map);
+        camMarkers.push(marker);
+        bounds.extend([cam.lng, cam.lat]);
+      });
+
+      map.fitBounds(bounds, { padding: 60, maxZoom: 12 });
+    } catch (err) {
+      alert(err.message);
+      visible = false;
+      btn.classList.remove('active');
+    } finally {
+      btn.textContent = oldText;
+    }
+  });
+})();
+
+// Bouton Zone 10 min (Isochrone Trafic Live)
+(function initIsochroneButton() {
+  const btn = document.getElementById('btn-iso');
+  if (!btn) return;
+  let active = false;
+
+  btn.addEventListener('click', async () => {
+    active = !active;
+    btn.classList.toggle('active', active);
+
+    if (map.getLayer('iso-fill')) map.removeLayer('iso-fill');
+    if (map.getLayer('iso-outline')) map.removeLayer('iso-outline');
+    if (map.getSource('iso-zone')) map.removeSource('iso-zone');
+    if (!active) return;
+
+    const oldText = btn.textContent;
+    btn.textContent = 'Calcul...';
+    try {
+      const res = await fetch(`/api/isochrone?lat=${startPoint.lat}&lng=${startPoint.lng}&minutes=10`);
+      const geojson = await res.json();
+      if (!res.ok) throw new Error(geojson.error || 'Erreur Isochrone');
+
+      map.addSource('iso-zone', { type: 'geojson', data: geojson });
+      map.addLayer({
+        id: 'iso-fill',
+        type: 'fill',
+        source: 'iso-zone',
+        paint: { 'fill-color': '#0284c7', 'fill-opacity': 0.14 }
+      });
+      map.addLayer({
+        id: 'iso-outline',
+        type: 'line',
+        source: 'iso-zone',
+        paint: { 'line-color': '#0284c7', 'line-width': 2, 'line-opacity': 0.7 }
+      });
+
+      const coords = geojson.geometry.coordinates[0];
+      const bounds = coords.reduce((b, c) => b.extend(c), new maplibregl.LngLatBounds(coords[0], coords[0]));
+      map.fitBounds(bounds, { padding: 40 });
+    } catch (err) {
+      alert(err.message);
+      active = false;
+      btn.classList.remove('active');
+    } finally {
+      btn.textContent = oldText;
+    }
+  });
+})();
+
+// Bouton Voix OFF / ON (avec icone coloree dynamique)
+(function initVoiceButton() {
+  const btn = document.getElementById('btn-voice');
+  if (!btn) return;
+  const iconOn = '<svg class="btn-icon-lg" viewBox="0 0 24 24"><polygon points="11,5 6,9 2,9 2,15 6,15 11,19" fill="#38BDF8"/><path d="M15.5 8.5a5 5 0 0 1 0 7" stroke="#22C55E" stroke-width="2.2" stroke-linecap="round" fill="none"/><path d="M19 5a10 10 0 0 1 0 14" stroke="#22C55E" stroke-width="2.2" stroke-linecap="round" fill="none"/></svg>';
+  const iconOff = '<svg class="btn-icon-lg" viewBox="0 0 24 24"><polygon points="11,5 6,9 2,9 2,15 6,15 11,19" fill="#94A3B8"/><line x1="16" y1="9" x2="22" y2="15" stroke="#EF4444" stroke-width="2.4" stroke-linecap="round"/><line x1="22" y1="9" x2="16" y2="15" stroke="#EF4444" stroke-width="2.4" stroke-linecap="round"/></svg>';
+
+  btn.addEventListener('click', () => {
+    voiceEnabled = !voiceEnabled;
+    btn.classList.toggle('active', voiceEnabled);
+    btn.innerHTML = voiceEnabled ? iconOn + '<span>Voix: ON</span>' : iconOff + '<span>Voix: OFF</span>';
+    if (!voiceEnabled && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    } else if (voiceEnabled) {
+      speakText('Guidage vocal activé.');
+    }
+  });
+})();
+
+// Boutons Installer l'app (PWA) & Partager
+(function initInstallAndShare() {
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('/sw.js').catch(() => {});
+  }
+
+  let deferredPrompt = null;
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredPrompt = e;
+  });
+
+  const btnInstall = document.getElementById('btn-install');
+  if (btnInstall) {
+    btnInstall.addEventListener('click', async () => {
+      if (deferredPrompt) {
+        deferredPrompt.prompt();
+        await deferredPrompt.userChoice;
+        deferredPrompt = null;
+      } else {
+        alert("Pour installer CASAMAP : utilisez le menu de votre navigateur (⋮ ou Partager) puis 'Ajouter à l'écran d'accueil' ou 'Installer l'application'.");
+      }
+    });
+  }
+
+  const btnShare = document.getElementById('btn-share');
+  if (btnShare) {
+    btnShare.addEventListener('click', async () => {
+      const shareData = {
+        title: 'CASAMAP — Tournée Anti-Bouchons',
+        text: 'Optimisez vos 4 courses à Casablanca en évitant les bouchons en temps réel.',
+        url: window.location.href
+      };
+      if (navigator.share) {
+        try { await navigator.share(shareData); } catch (_) {}
+      } else {
+        try {
+          await navigator.clipboard.writeText(window.location.href);
+          const old = btnShare.textContent;
+          btnShare.textContent = 'Lien copié !';
+          setTimeout(() => { btnShare.textContent = old; }, 2000);
+        } catch (_) {
+          alert('Lien de partage : ' + window.location.href);
+        }
+      }
+    });
+  }
+})();
+
+
+// Barre predictive unique : Point d'arrivee & Commerces (1 a 4 arrets)
+(function initDestinationPredictive() {
+  const input = document.getElementById('dest-input');
+  const sugEl = document.getElementById('dest-suggestions');
+  const chipsEl = document.getElementById('selected-stops');
+  if (!input || !sugEl || !chipsEl) return;
+
+  window.selectedTargets = [];
+
+  const LOCAL_CATEGORIES = [
+    { key: 'pharmacie', label: 'Pharmacie', icon: '➕', keywords: 'pharmacie sante medicament' },
+    { key: 'banque', label: 'Banque / Guichet', icon: '🏦', keywords: 'banque guichet gab attijari cih bmce bcp' },
+    { key: 'supermarche', label: 'Supermarché / Épicerie', icon: '🛒', keywords: 'supermarche marjane carrefour bim acima epicerie courses' },
+    { key: 'boulangerie', label: 'Boulangerie / Pâtisserie', icon: '🥖', keywords: 'boulangerie patisserie pain' },
+    { key: 'pressing', label: 'Pressing / Laverie', icon: '👔', keywords: 'pressing laverie nettoyage' },
+    { key: 'quincaillerie', label: 'Quincaillerie / Bricolage', icon: '🔧', keywords: 'quincaillerie bricolage droguerie' },
+    { key: 'station', label: 'Station-service', icon: '⛽', keywords: 'station essence carburant afriquia shell total' },
+    { key: 'cafe', label: 'Café', icon: '☕', keywords: 'cafe coffee' },
+    { key: 'restaurant', label: 'Restaurant / Snack', icon: '🍽️', keywords: 'restaurant snack manger fast food' },
+    { key: 'garage', label: 'Garage / Mécanique', icon: '🚗', keywords: 'garage mecanicien pneu vidange' }
+  ];
+
+  function renderChips() {
+    chipsEl.innerHTML = '';
+    window.selectedTargets.forEach((t, idx) => {
+      const chip = document.createElement('span');
+      chip.className = 'stop-chip';
+      chip.innerHTML = `${t.icon || '📍'} ${t.label} <button type="button" aria-label="Retirer">&times;</button>`;
+      chip.querySelector('button').addEventListener('click', () => {
+        window.selectedTargets.splice(idx, 1);
+        renderChips();
+      });
+      chipsEl.appendChild(chip);
+    });
+  }
+
+  function addTarget(target) {
+    if (window.selectedTargets.length >= 4) {
+      alert('Maximum 4 arrêts par tournée.');
+      return;
+    }
+    window.selectedTargets.push(target);
+    renderChips();
+    input.value = '';
+    sugEl.classList.add('hidden');
+  }
+
+  let timer = null;
+  input.addEventListener('input', () => {
+    clearTimeout(timer);
+    const q = input.value.trim().toLowerCase();
+    if (q.length < 2) {
+      sugEl.classList.add('hidden');
+      return;
+    }
+
+    timer = setTimeout(async () => {
+      const catMatches = LOCAL_CATEGORIES.filter(c =>
+        c.label.toLowerCase().includes(q) || c.keywords.includes(q)
+      );
+
+      let placeMatches = [];
+      try {
+        const res = await fetch(`/api/geocode?q=${encodeURIComponent(q)}`);
+        placeMatches = await res.json();
+      } catch (_) {}
+
+      sugEl.innerHTML = '';
+      if (!catMatches.length && !placeMatches.length) {
+        sugEl.classList.add('hidden');
+        return;
+      }
+
+      catMatches.forEach(c => {
+        const li = document.createElement('li');
+        li.innerHTML = `${c.icon} ${c.label} <span class="sug-tag">Commerce</span>`;
+        li.addEventListener('click', () => addTarget({ type: 'category', key: c.key, label: c.label, icon: c.icon }));
+        sugEl.appendChild(li);
+      });
+
+      placeMatches.slice(0, 4).forEach(p => {
+        const li = document.createElement('li');
+        li.innerHTML = `📍 ${p.label} <span class="sug-tag">Adresse</span>`;
+        li.addEventListener('click', () => addTarget({ type: 'place', name: p.label, label: p.label, lat: p.lat, lng: p.lng, icon: '📍' }));
+        sugEl.appendChild(li);
+      });
+
+      sugEl.classList.remove('hidden');
+    }, 220);
+  });
+
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('.search-wrapper')) sugEl.classList.add('hidden');
+  });
+})();
+
