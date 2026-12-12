@@ -1,3 +1,11 @@
+// Correctif texte arabe (RTL + lettres liees) pour MapLibre GL
+try {
+  if (typeof maplibregl !== 'undefined' && maplibregl.setRTLTextPlugin) {
+    maplibregl.setRTLTextPlugin(
+      'https://unpkg.com/@mapbox/mapbox-gl-rtl-text@0.2.3/mapbox-gl-rtl-text.min.js'
+    );
+  }
+} catch (_) {}
 let voiceEnabled = true;
 
 function speakText(text) {
