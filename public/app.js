@@ -1459,3 +1459,117 @@ document.addEventListener('click', (e) => {
   const btnLive = document.getElementById('btn-live');
   if (btnLive) btnLive.addEventListener('click', () => setTimeout(syncVoiceChatUI, 250));
 })();
+// Menu Clic Droit sur la carte : Point de depart & Point d'arrivee automatiques
+(function initMapContextMenuV7() {
+  if (typeof map === 'undefined') return;
+
+  const menu = document.createElement('div');
+  menu.id = 'map-ctx-menu';
+  menu.className = 'map-ctx-menu hidden';
+  menu.innerHTML = `
+    <div id="map-ctx-coords" class="map-ctx-title">Position sur la carte</div>
+    <button type="button" id="ctx-set-start" class="map-ctx-btn start">📍 Définir comme point de départ</button>
+    <button type="button" id="ctx-set-dest" class="map-ctx-btn dest">🏁 Définir comme point d'arrivée</button>
+  `;
+  document.body.appendChild(menu);
+
+  let clickedLngLat = null;
+  let customStartMarker = null;
+  let customDestMarkers = [];
+
+  function hideMenu() { menu.classList.add('hidden'); }
+
+  function openMenu(e) {
+    if (e.originalEvent) e.originalEvent.preventDefault();
+    clickedLngLat = e.lngLat;
+
+    const coordsEl = document.getElementById('map-ctx-coords');
+    if (coordsEl) {
+      coordsEl.textContent = `📌 ${clickedLngLat.lat.toFixed(4)}, ${clickedLngLat.lng.toFixed(4)}`;
+    }
+
+    const x = e.originalEvent ? e.originalEvent.clientX : (e.point.x + 365);
+    const y = e.originalEvent ? e.originalEvent.clientY : e.point.y;
+    menu.style.left = Math.min(x, window.innerWidth - 235) + 'px';
+    menu.style.top = Math.min(y, window.innerHeight - 125) + 'px';
+    menu.classList.remove('hidden');
+  }
+
+  // Clic droit sur PC (et appui long sur mobile)
+  map.on('contextmenu', openMenu);
+  map.on('click', hideMenu);
+  map.on('movestart', hideMenu);
+  document.addEventListener('click', (ev) => {
+    if (!menu.contains(ev.target)) hideMenu();
+  });
+
+  // Action 1 : Point de depart automatique
+  document.getElementById('ctx-set-start').addEventListener('click', () => {
+    if (!clickedLngLat) return;
+    const { lat, lng } = clickedLngLat;
+    const label = `Départ carte (${lat.toFixed(4)}, ${lng.toFixed(4)})`;
+
+    const startInput = document.getElementById('start-input');
+    if (startInput) startInput.value = label;
+
+    if (typeof setStartPoint === 'function') {
+      setStartPoint(lat, lng, label);
+    } else {
+      if (typeof startPoint !== 'undefined') {
+        startPoint.lat = lat;
+        startPoint.lng = lng;
+      }
+      if (customStartMarker) customStartMarker.remove();
+      customStartMarker = new maplibregl.Marker({ color: '#10b981' })
+        .setLngLat([lng, lat])
+        .addTo(map);
+    }
+    hideMenu();
+  });
+
+  // Action 2 : Point d'arrivee automatique
+  document.getElementById('ctx-set-dest').addEventListener('click', () => {
+    if (!clickedLngLat) return;
+    const { lat, lng } = clickedLngLat;
+    const label = `Arrivée carte (${lat.toFixed(4)}, ${lng.toFixed(4)})`;
+
+    window.selectedTargets = window.selectedTargets || [];
+    if (window.selectedTargets.length >= 4) {
+      alert('Maximum 4 arrêts par tournée.');
+      hideMenu();
+      return;
+    }
+
+    window.selectedTargets.push({
+      type: 'place',
+      name: label,
+      label: label,
+      lat: lat,
+      lng: lng,
+      icon: '🏁'
+    });
+
+    // Mettre a jour les pastilles (chips) d'arrivee dans le panneau gauche
+    const chipsEl = document.getElementById('selected-stops');
+    if (chipsEl) {
+      chipsEl.innerHTML = '';
+      window.selectedTargets.forEach((t, idx) => {
+        const chip = document.createElement('span');
+        chip.className = 'stop-chip';
+        chip.innerHTML = `${t.icon || '📍'} ${t.label} <button type="button">&times;</button>`;
+        chip.querySelector('button').addEventListener('click', () => {
+          window.selectedTargets.splice(idx, 1);
+          chip.remove();
+        });
+        chipsEl.appendChild(chip);
+      });
+    }
+
+    const mk = new maplibregl.Marker({ color: '#f59e0b' })
+      .setLngLat([lng, lat])
+      .addTo(map);
+    customDestMarkers.push(mk);
+
+    hideMenu();
+  });
+})();

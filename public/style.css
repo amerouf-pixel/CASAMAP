@@ -514,3 +514,25 @@ body, html { height: 100%; width: 100%; overflow: hidden; background: #0b1120; c
   .online-pill { padding: 4px 7px; font-size: 0.65rem; }
   .axes-bar { top: 76px !important; }
 }
+/* Menu Clic Droit sur la carte (Point de depart / Point d'arrivee) */
+.map-ctx-menu {
+  position: fixed; z-index: 99999; min-width: 220px;
+  background: rgba(7, 17, 36, 0.96); backdrop-filter: blur(14px);
+  border: 1px solid rgba(56, 189, 248, 0.55); border-radius: 12px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.6);
+  padding: 6px; display: flex; flex-direction: column; gap: 4px;
+}
+.map-ctx-menu.hidden { display: none; }
+.map-ctx-title {
+  font-size: 0.68rem; color: #94a3b8; padding: 4px 8px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.18); margin-bottom: 2px;
+}
+.map-ctx-btn {
+  display: flex; align-items: center; gap: 8px; width: 100%;
+  background: transparent; border: none; color: #f8fafc;
+  padding: 8px 10px; border-radius: 8px; font-size: 0.8rem; font-weight: 600;
+  text-align: left; cursor: pointer; transition: background 0.15s ease;
+}
+.map-ctx-btn:hover { background: rgba(56, 189, 248, 0.22); }
+.map-ctx-btn.start:hover { background: rgba(16, 185, 129, 0.25); color: #6ee7b7; }
+.map-ctx-btn.dest:hover { background: rgba(245, 158, 11, 0.25); color: #fcd34d; }
