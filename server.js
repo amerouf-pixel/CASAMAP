@@ -1,4 +1,23 @@
-﻿require('dotenv').config();
+// Helper Overpass avec timeout strict (4s) et bascule automatique sur miroir
+async function fetchOverpass(options) {
+  const endpoints = [
+    'https://overpass-api.de/api/interpreter',
+    'https://overpass.kumi.systems/api/interpreter'
+  ];
+  for (const url of endpoints) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 4000);
+    try {
+      const r = await fetch(url, { ...options, signal: ctrl.signal });
+      clearTimeout(timer);
+      if (r.ok) return r;
+    } catch (_) {
+      clearTimeout(timer);
+    }
+  }
+  throw new Error('Serveurs Overpass temporairement indisponibles.');
+}
+require('dotenv').config();
 const express = require('express');
 const path = require('path');
 
@@ -6,6 +25,20 @@ const app = express();
 const PORT = process.env.PORT || 3000;
 
 app.use(express.json());
+
+// Cache Edge Vercel (CDN) sur les routes lentes
+app.use('/api/geocode', (req, res, next) => {
+  res.setHeader('Cache-Control', 'public, s-maxage=3600, stale-while-revalidate=86400');
+  next();
+});
+app.use('/api/isochrone', (req, res, next) => {
+  res.setHeader('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=600');
+  next();
+});
+app.use('/api/config', (req, res, next) => {
+  res.setHeader('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=600');
+  next();
+});
 app.use(express.static(path.join(__dirname, 'public')));
 
 const CATEGORY_CONFIG = {
@@ -34,7 +67,7 @@ function haversineKm(lat1, lon1, lat2, lon2) {
 
 async function queryOverpass(lat, lng, osmFilter, radius = 4000) {
   const query = `[out:json][timeout:15];(node${osmFilter}(around:${radius},${lat},${lng});way${osmFilter}(around:${radius},${lat},${lng}););out center 20;`;
-  const res = await fetch('https://overpass-api.de/api/interpreter', { method: 'POST', body: query });
+  const res = await fetchOverpass( { method: 'POST', body: query });
   if (!res.ok) return [];
   const data = await res.json();
   return (data.elements || [])
