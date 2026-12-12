@@ -647,11 +647,7 @@ document.addEventListener('click', (e) => {
           'fill-extrusion-color': [
             'interpolate', ['linear'],
             ['coalesce', ['get', 'render_height'], ['get', 'height'], 12],
-            0, '#1e293b',
-            15, '#334155',
-            30, '#0284c7',
-            60, '#0ea5e9',
-            100, '#10b981'
+            0, '#38bdf8', 12, '#f59e0b', 25, '#0ea5e9', 50, '#10b981', 90, '#a855f7'
           ],
           'fill-extrusion-height': [
             'interpolate', ['linear'], ['zoom'],
@@ -968,4 +964,166 @@ document.addEventListener('click', (e) => {
       if (e.points && e.points.length > 0) stopFlight();
     });
   }
+})();
+// Assets 3D colores de Casablanca + Service Temps Reel (Alertes Route + Chat Adherents)
+(function initCasaAssetsAndLive() {
+  if (typeof map === 'undefined') return;
+
+  // 1. Assets visuels majeurs de Casablanca (Supermarches, Stations-service, Monuments)
+  const CASA_ASSETS = [
+    { name: 'Mosquée Hassan II', icon: '🕌', cat: 'landmark', lat: 33.6085, lng: -7.6327 },
+    { name: 'Twin Center', icon: '🏙️', cat: 'landmark', lat: 33.5868, lng: -7.6322 },
+    { name: 'CFC Tower', icon: '🏢', cat: 'landmark', lat: 33.5628, lng: -7.6625 },
+    { name: 'Morocco Mall', icon: '🛍️', cat: 'mall', lat: 33.5759, lng: -7.7064 },
+    { name: 'AnfaPlace Mall', icon: '🛍️', cat: 'mall', lat: 33.5983, lng: -7.6657 },
+    { name: 'Marjane Californie', icon: '🛒', cat: 'mall', lat: 33.5415, lng: -7.6238 },
+    { name: 'Marjane Hay Hassani', icon: '🛒', cat: 'mall', lat: 33.5588, lng: -7.6745 },
+    { name: 'Marjane Aïn Sebaâ', icon: '🛒', cat: 'mall', lat: 33.6035, lng: -7.5350 },
+    { name: 'Carrefour Sidi Maârouf', icon: '🛒', cat: 'mall', lat: 33.5335, lng: -7.6395 },
+    { name: 'Station Afriquia Corniche', icon: '⛽', cat: 'fuel', lat: 33.5938, lng: -7.6710 },
+    { name: 'Station Shell Zerktouni', icon: '⛽', cat: 'fuel', lat: 33.5895, lng: -7.6380 },
+    { name: 'Station Total Sidi Maârouf', icon: '⛽', cat: 'fuel', lat: 33.5360, lng: -7.6375 },
+    { name: 'Station Afriquia Rocade', icon: '⛽', cat: 'fuel', lat: 33.5615, lng: -7.5955 }
+  ];
+
+  map.on('load', () => {
+    CASA_ASSETS.forEach(a => {
+      const el = document.createElement('div');
+      el.className = 'casa-asset-pin ' + a.cat;
+      el.innerHTML = `${a.icon} <span>${a.name}</span>`;
+      el.addEventListener('click', () => {
+        map.flyTo({ center: [a.lng, a.lat], zoom: 16.2, pitch: 62, duration: 1100 });
+      });
+      new maplibregl.Marker({ element: el, anchor: 'bottom' })
+        .setLngLat([a.lng, a.lat])
+        .addTo(map);
+    });
+  });
+
+  // 2. Panneau Live / Chat & Alertes Temps Reel
+  const btnLive = document.getElementById('btn-live');
+  const panel = document.getElementById('live-panel');
+  const btnClose = document.getElementById('btn-close-live');
+  const pseudoInput = document.getElementById('chat-pseudo');
+  const messagesEl = document.getElementById('chat-messages');
+  const chatForm = document.getElementById('chat-form');
+  const chatInput = document.getElementById('chat-input');
+
+  if (pseudoInput) {
+    pseudoInput.value = localStorage.getItem('casamap_pseudo') || ('Casa_' + Math.floor(100 + Math.random() * 899));
+    pseudoInput.addEventListener('change', () => {
+      localStorage.setItem('casamap_pseudo', pseudoInput.value.trim() || 'Conducteur');
+    });
+  }
+
+  if (btnLive && panel) {
+    btnLive.addEventListener('click', () => {
+      const opening = panel.classList.contains('hidden');
+      panel.classList.toggle('hidden');
+      btnLive.classList.toggle('active', opening);
+      if (opening) refreshLiveFeed();
+    });
+  }
+  if (btnClose && panel && btnLive) {
+    btnClose.addEventListener('click', () => {
+      panel.classList.add('hidden');
+      btnLive.classList.remove('active');
+    });
+  }
+
+  let alertMarkers = [];
+
+  function formatTime(ts) {
+    const d = new Date(ts);
+    return d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  }
+
+  function renderLiveState(data) {
+    if (!data) return;
+
+    // Marqueurs d'alertes sur la carte
+    alertMarkers.forEach(m => m.remove());
+    alertMarkers = [];
+    (data.alerts || []).forEach(al => {
+      const el = document.createElement('div');
+      el.className = 'live-alert-pin';
+      el.textContent = al.icon || '⚠️';
+      const popup = new maplibregl.Popup({ offset: 18 }).setHTML(
+        `<div class="popup-card"><h3>${al.icon} ${al.label}</h3><p>${al.note || 'Signalé en temps réel'}</p><small>Par <b>${al.user}</b> à ${formatTime(al.time)}</small></div>`
+      );
+      const marker = new maplibregl.Marker({ element: el })
+        .setLngLat([al.lng, al.lat])
+        .setPopup(popup)
+        .addTo(map);
+      alertMarkers.push(marker);
+    });
+
+    // Fil du chat des adherents
+    if (messagesEl) {
+      messagesEl.innerHTML = '';
+      (data.messages || []).forEach(m => {
+        const div = document.createElement('div');
+        div.className = 'chat-bubble';
+        div.innerHTML = `<small>${formatTime(m.time)}</small><strong>${m.user}</strong><br/>${m.text}`;
+        messagesEl.appendChild(div);
+      });
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+    }
+  }
+
+  async function refreshLiveFeed() {
+    try {
+      const r = await fetch('/api/live');
+      if (r.ok) renderLiveState(await r.json());
+    } catch (_) {}
+  }
+
+  // Envoi d'une alerte route en 1 clic (positionnee au centre actuel de la carte)
+  document.querySelectorAll('.alert-btn').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const center = map.getCenter();
+      const user = (pseudoInput && pseudoInput.value.trim()) || 'Conducteur Casa';
+      const note = prompt(`Précision rapide pour "${btn.dataset.label}" (optionnel) :`) || '';
+      try {
+        await fetch('/api/live/alert', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            type: btn.dataset.type,
+            icon: btn.dataset.icon,
+            label: btn.dataset.label,
+            note,
+            lat: center.lat,
+            lng: center.lng,
+            user
+          })
+        });
+        if (typeof speakText === 'function') speakText('Alerte ' + btn.dataset.label + ' publiée.');
+        refreshLiveFeed();
+      } catch (_) {}
+    });
+  });
+
+  // Envoi d'un message dans le chat
+  if (chatForm && chatInput) {
+    chatForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const text = chatInput.value.trim();
+      if (!text) return;
+      const user = (pseudoInput && pseudoInput.value.trim()) || 'Conducteur Casa';
+      chatInput.value = '';
+      try {
+        await fetch('/api/live/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ user, text })
+        });
+        refreshLiveFeed();
+      } catch (_) {}
+    });
+  }
+
+  // Synchronisation automatique toutes les 6 secondes
+  refreshLiveFeed();
+  setInterval(refreshLiveFeed, 6000);
 })();

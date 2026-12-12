@@ -381,6 +381,70 @@ app.get('/api/tramway', async (req, res) => {
     res.status(500).json({ error: 'Impossible de charger le réseau Tramway.' });
   }
 });
+// --- SERVICE TEMPS REEL : ALERTES ROUTE & CHAT ADHERENTS CASABLANCA ---
+const liveState = {
+  alerts: [
+    { id: 'a1', type: 'jam', icon: '🚗', label: 'Bouchon dense', note: 'Ralentissement Bd Zerktouni vers Twin Center', lat: 33.5888, lng: -7.6324, user: 'Karim_Casa', time: Date.now() - 420000 },
+    { id: 'a2', type: 'police', icon: '👮', label: 'Contrôle Police', note: 'Barrage fluide rond-point Corniche', lat: 33.5975, lng: -7.6695, user: 'Youssef_06', time: Date.now() - 240000 },
+    { id: 'a3', type: 'works', icon: '🚧', label: 'Travaux voirie', note: 'Voie rétrécie entrée Sidi Maârouf', lat: 33.5332, lng: -7.6402, user: 'Nadia_M', time: Date.now() - 120000 }
+  ],
+  messages: [
+    { id: 'm1', user: 'Système CASAMAP', text: 'Bienvenue sur le Chat Live des conducteurs de Casablanca. Signalez les bouchons et contrôles en 1 clic.', time: Date.now() - 600000 },
+    { id: 'm2', user: 'Karim_Casa', text: 'Attention Bd Zerktouni bien chargé en ce moment, passez par Gauthier.', time: Date.now() - 360000 }
+  ]
+};
+
+app.get('/api/live', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const cutoff = Date.now() - 3 * 60 * 60 * 1000; // Garder 3h d'historique
+  liveState.alerts = liveState.alerts.filter(a => a.time > cutoff).slice(-40);
+  liveState.messages = liveState.messages.slice(-50);
+  res.json(liveState);
+});
+
+app.post('/api/live/alert', (req, res) => {
+  const { type, icon, label, note, lat, lng, user } = req.body || {};
+  if (!lat || !lng || !type) return res.status(400).json({ error: 'Données alerte invalides.' });
+
+  const author = String(user || 'Conducteur Casa').slice(0, 24);
+  const alert = {
+    id: 'al-' + Date.now(),
+    type: String(type),
+    icon: String(icon || '⚠️'),
+    label: String(label || 'Alerte route'),
+    note: String(note || '').slice(0, 120),
+    lat: Number(lat),
+    lng: Number(lng),
+    user: author,
+    time: Date.now()
+  };
+  liveState.alerts.push(alert);
+
+  // Publier automatiquement l'alerte dans le chat des adherents
+  liveState.messages.push({
+    id: 'msg-' + Date.now(),
+    user: author,
+    text: `${alert.icon} Signalement : ${alert.label}${alert.note ? ' — ' + alert.note : ''}`,
+    time: Date.now()
+  });
+
+  res.json({ ok: true, alert });
+});
+
+app.post('/api/live/chat', (req, res) => {
+  const { user, text } = req.body || {};
+  const cleanText = String(text || '').trim().slice(0, 220);
+  if (!cleanText) return res.status(400).json({ error: 'Message vide.' });
+
+  const msg = {
+    id: 'msg-' + Date.now(),
+    user: String(user || 'Conducteur Casa').slice(0, 24),
+    text: cleanText,
+    time: Date.now()
+  };
+  liveState.messages.push(msg);
+  res.json({ ok: true, msg });
+});
 if (require.main === module) {
   app.listen(PORT, () => console.log(`CASAMAP actif sur http://localhost:${PORT}`));
 }

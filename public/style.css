@@ -307,3 +307,89 @@ body, html { height: 100%; width: 100%; overflow: hidden; background: #0b1120; c
   padding: 4px 10px; font-size: 0.74rem; font-weight: 700; cursor: pointer;
 }
 #btn-heli-stop:hover { background: rgba(239, 68, 68, 0.55); color: #ffffff; }
+/* Assets 3D colores de Casablanca (Magasins, Stations, Monuments) */
+.casa-asset-pin {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 4px 8px; border-radius: 999px; font-size: 0.72rem; font-weight: 700;
+  color: #ffffff; white-space: nowrap; cursor: pointer;
+  border: 1.5px solid rgba(255, 255, 255, 0.75);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.42);
+  transition: transform 0.18s ease;
+}
+.casa-asset-pin:hover { transform: scale(1.12) translateY(-2px); z-index: 30; }
+.casa-asset-pin.mall { background: linear-gradient(135deg, #f59e0b, #ea580c); }
+.casa-asset-pin.fuel { background: linear-gradient(135deg, #ef4444, #b91c1c); }
+.casa-asset-pin.landmark { background: linear-gradient(135deg, #10b981, #0284c7); }
+
+/* Marqueurs Alertes Route en Temps Reel */
+.live-alert-pin {
+  width: 34px; height: 34px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 17px; background: rgba(15, 23, 42, 0.92);
+  border: 2px solid #ef4444; cursor: pointer;
+  box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7);
+  animation: alertPulse 1.8s infinite;
+}
+@keyframes alertPulse {
+  0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.75); }
+  70% { box-shadow: 0 0 0 12px rgba(239, 68, 68, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+}
+
+/* Panneau flottant Casa Live & Chat Adherents */
+.live-panel {
+  position: absolute; bottom: 16px; right: 16px; z-index: 30;
+  width: 330px; max-width: calc(100vw - 24px); max-height: 72vh;
+  display: flex; flex-direction: column; gap: 10px; padding: 14px;
+  background: linear-gradient(160deg, rgba(15, 23, 42, 0.94), rgba(15, 23, 42, 0.86));
+  backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(56, 189, 248, 0.45); border-radius: 14px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55); color: #f8fafc;
+}
+.live-header {
+  display: flex; justify-content: space-between; align-items: center;
+  font-size: 0.88rem; border-bottom: 1px solid rgba(148, 163, 184, 0.2); padding-bottom: 8px;
+}
+.live-header button {
+  background: transparent; border: none; color: #94a3b8; font-size: 1.3rem; cursor: pointer; line-height: 1;
+}
+.live-header button:hover { color: #f87171; }
+.live-sub { display: block; font-size: 0.72rem; color: #94a3b8; margin-bottom: 6px; }
+
+.alert-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; }
+.alert-btn {
+  display: flex; flex-direction: column; align-items: center; gap: 3px;
+  padding: 6px 2px; border-radius: 9px; font-size: 1.05rem; cursor: pointer;
+  background: rgba(30, 41, 59, 0.75); border: 1px solid rgba(148, 163, 184, 0.25);
+  color: #e2e8f0; transition: all 0.15s ease;
+}
+.alert-btn span { font-size: 0.62rem; font-weight: 600; color: #cbd5e1; }
+.alert-btn:hover { background: rgba(14, 165, 233, 0.35); border-color: #38bdf8; transform: translateY(-1px); }
+
+.live-chat-user input, .chat-form input {
+  width: 100%; padding: 7px 10px; border-radius: 8px; font-size: 0.78rem;
+  background: rgba(30, 41, 59, 0.75); border: 1px solid rgba(148, 163, 184, 0.3);
+  color: #f8fafc; outline: none;
+}
+.live-chat-user input:focus, .chat-form input:focus { border-color: #38bdf8; }
+
+.chat-messages {
+  flex: 1; min-height: 130px; max-height: 210px; overflow-y: auto;
+  display: flex; flex-direction: column; gap: 6px;
+  padding: 8px; border-radius: 9px; background: rgba(2, 6, 23, 0.45);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+}
+.chat-bubble { font-size: 0.77rem; line-height: 1.35; background: rgba(30, 41, 59, 0.65); padding: 6px 8px; border-radius: 8px; }
+.chat-bubble strong { color: #38bdf8; margin-right: 5px; }
+.chat-bubble small { float: right; color: #64748b; font-size: 0.65rem; }
+
+.chat-form { display: flex; gap: 6px; }
+.chat-form button {
+  padding: 7px 12px; border-radius: 8px; border: none; font-size: 0.78rem; font-weight: 700;
+  background: linear-gradient(135deg, #0ea5e9, #10b981); color: #fff; cursor: pointer;
+}
+.chat-form button:hover { filter: brightness(1.1); }
+
+@media (max-width: 768px) {
+  .live-panel { bottom: 8px; right: 8px; left: 8px; width: auto; max-height: 55vh; }
+}
