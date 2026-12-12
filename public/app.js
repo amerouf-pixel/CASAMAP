@@ -874,3 +874,90 @@ document.addEventListener('click', (e) => {
     }
   }
 })();
+// Mode Helicoptere : Survol 3D cinematique de Casablanca + Trafic Live
+(function initHelicopterMode() {
+  const btn = document.getElementById('btn-heli');
+  const hud = document.getElementById('heli-hud');
+  const statusEl = document.getElementById('heli-status');
+  const stopBtn = document.getElementById('btn-heli-stop');
+  if (!btn || !hud || !statusEl) return;
+
+  const WAYPOINTS = [
+    { name: 'Mosquée Hassan II & Corniche', center: [-7.6327, 33.6085], bearing: -35, zoom: 15.6 },
+    { name: 'Boulevard d\'Anfa', center: [-7.6480, 33.5915], bearing: 15, zoom: 15.5 },
+    { name: 'Twin Center & Bd Zerktouni', center: [-7.6322, 33.5868], bearing: 65, zoom: 15.8 },
+    { name: 'Casa Finance City (CFC)', center: [-7.6625, 33.5628], bearing: 120, zoom: 15.6 },
+    { name: 'Sidi Maârouf & Technopark', center: [-7.6410, 33.5310], bearing: 185, zoom: 15.4 },
+    { name: 'Rocade & Roches Noires', center: [-7.5900, 33.5620], bearing: 250, zoom: 15.2 },
+    { name: 'Centre-Ville & Place Mohammed V', center: [-7.6188, 33.5898], bearing: 320, zoom: 15.7 }
+  ];
+
+  let flying = false;
+  let stepIndex = 0;
+  let flightTimer = null;
+
+  function stopFlight() {
+    if (!flying) return;
+    flying = false;
+    clearTimeout(flightTimer);
+    btn.classList.remove('active');
+    hud.classList.add('hidden');
+    if (typeof map !== 'undefined') map.stop();
+  }
+
+  function flyNextStep() {
+    if (!flying || typeof map === 'undefined') return;
+    const wp = WAYPOINTS[stepIndex % WAYPOINTS.length];
+    statusEl.textContent = '🚁 Survol Live : ' + wp.name;
+
+    map.flyTo({
+      center: wp.center,
+      zoom: wp.zoom,
+      pitch: 65,
+      bearing: wp.bearing,
+      speed: 0.45,
+      curve: 1.25,
+      essential: true
+    });
+
+    stepIndex++;
+    flightTimer = setTimeout(flyNextStep, 7500);
+  }
+
+  function startFlight() {
+    flying = true;
+    stepIndex = 0;
+    btn.classList.add('active');
+    hud.classList.remove('hidden');
+
+    // Activer automatiquement la Vue 3D et le Trafic Live si disponibles
+    const btn3d = document.getElementById('btn-3d');
+    if (btn3d && !btn3d.classList.contains('active')) btn3d.click();
+
+    const btnTraffic = document.getElementById('btn-traffic');
+    if (btnTraffic && !btnTraffic.classList.contains('hidden') && !btnTraffic.classList.contains('active')) {
+      btnTraffic.click();
+    }
+
+    if (typeof speakText === 'function') {
+      speakText('Mode hélicoptère activé. Survol en temps réel de Casablanca.');
+    }
+
+    setTimeout(flyNextStep, 400);
+  }
+
+  btn.addEventListener('click', () => {
+    if (flying) stopFlight();
+    else startFlight();
+  });
+
+  if (stopBtn) stopBtn.addEventListener('click', stopFlight);
+
+  // Si l'utilisateur touche/deplace la carte manuellement, on arrete le pilote automatique
+  if (typeof map !== 'undefined') {
+    map.on('dragstart', stopFlight);
+    map.on('touchstart', (e) => {
+      if (e.points && e.points.length > 0) stopFlight();
+    });
+  }
+})();
