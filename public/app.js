@@ -747,3 +747,130 @@ document.addEventListener('click', (e) => {
     });
   });
 })();
+// Base de donnees instantanee (1ere lettre) + Depart GPS + Auto-resolution au clic Calculer
+(function initCasaInstantSearch() {
+  if (typeof window.searchCasaDB !== 'function') return;
+
+  // --- A. POINT DE DEPART (avec option "Ma localisation actuelle (GPS)") ---
+  const startInput = document.getElementById('start-input');
+  const startSug = document.getElementById('start-suggestions');
+
+  if (startInput && startSug) {
+    function renderStartSuggestions(query) {
+      const matches = window.searchCasaDB(query, false);
+      startSug.innerHTML = '';
+
+      // Toujours proposer Ma localisation GPS en premier
+      const gpsLi = document.createElement('li');
+      gpsLi.innerHTML = '🎯 <strong>Ma localisation actuelle (GPS)</strong> <span class="sug-tag">GPS</span>';
+      gpsLi.addEventListener('mousedown', (e) => {
+        e.preventDefault();
+        startSug.classList.add('hidden');
+        const gpsBtn = document.getElementById('btn-gps');
+        if (gpsBtn) gpsBtn.click();
+        startInput.value = 'Ma position actuelle (GPS)';
+      });
+      startSug.appendChild(gpsLi);
+
+      matches.forEach(p => {
+        const li = document.createElement('li');
+        li.innerHTML = `📍 ${p.name} <span class="sug-tag">Casablanca</span>`;
+        li.addEventListener('mousedown', (e) => {
+          e.preventDefault();
+          startInput.value = p.name;
+          startSug.classList.add('hidden');
+          if (typeof setStartPoint === 'function') {
+            setStartPoint(p.lat, p.lng, p.name);
+          } else if (typeof startPoint !== 'undefined') {
+            startPoint.lat = p.lat;
+            startPoint.lng = p.lng;
+            if (typeof map !== 'undefined') map.flyTo({ center: [p.lng, p.lat], zoom: 14 });
+          }
+        });
+        startSug.appendChild(li);
+      });
+      startSug.classList.remove('hidden');
+    }
+
+    startInput.addEventListener('focus', () => renderStartSuggestions(startInput.value));
+    startInput.addEventListener('input', () => renderStartSuggestions(startInput.value));
+  }
+
+  // --- B. POINT D'ARRIVEE / COMMERCES (instantanement des la 1ere lettre) ---
+  const oldDest = document.getElementById('dest-input');
+  const destSug = document.getElementById('dest-suggestions');
+  const chipsEl = document.getElementById('selected-stops');
+
+  if (oldDest && destSug && chipsEl) {
+    // Cloner pour remplacer l'ancien ecouteur lent
+    const destInput = oldDest.cloneNode(true);
+    oldDest.parentNode.replaceChild(destInput, oldDest);
+    window.selectedTargets = window.selectedTargets || [];
+
+    function renderChipsNow() {
+      chipsEl.innerHTML = '';
+      window.selectedTargets.forEach((t, idx) => {
+        const chip = document.createElement('span');
+        chip.className = 'stop-chip';
+        chip.innerHTML = `${t.icon || '📍'} ${t.label} <button type="button" aria-label="Retirer">&times;</button>`;
+        chip.querySelector('button').addEventListener('click', () => {
+          window.selectedTargets.splice(idx, 1);
+          renderChipsNow();
+        });
+        chipsEl.appendChild(chip);
+      });
+    }
+
+    function addTargetNow(target) {
+      if (window.selectedTargets.length >= 4) {
+        alert('Maximum 4 arrêts par tournée.');
+        return;
+      }
+      window.selectedTargets.push(target);
+      renderChipsNow();
+      destInput.value = '';
+      destSug.classList.add('hidden');
+    }
+
+    function renderDestSuggestions(query) {
+      const matches = window.searchCasaDB(query, true);
+      destSug.innerHTML = '';
+      matches.forEach(item => {
+        const li = document.createElement('li');
+        const tag = item.type === 'category' ? 'Commerce' : 'Casablanca';
+        li.innerHTML = `${item.icon} ${item.label} <span class="sug-tag">${tag}</span>`;
+        li.addEventListener('mousedown', (e) => {
+          e.preventDefault();
+          addTargetNow(item);
+        });
+        destSug.appendChild(li);
+      });
+      if (matches.length) destSug.classList.remove('hidden');
+      else destSug.classList.add('hidden');
+    }
+
+    destInput.addEventListener('focus', () => renderDestSuggestions(destInput.value));
+    destInput.addEventListener('input', () => renderDestSuggestions(destInput.value));
+    destInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && destInput.value.trim()) {
+        e.preventDefault();
+        const best = window.searchCasaDB(destInput.value, true)[0];
+        if (best) addTargetNow(best);
+      }
+    });
+
+    // --- C. AUTO-RESOLUTION : si l'utilisateur tape "Morocco Mall" et clique direct sur Calculer ---
+    const btnOpt = document.getElementById('btn-optimize');
+    if (btnOpt) {
+      btnOpt.addEventListener('click', () => {
+        const typed = destInput.value.trim();
+        if (typed && (!window.selectedTargets || window.selectedTargets.length === 0)) {
+          const best = window.searchCasaDB(typed, true)[0];
+          if (best) {
+            addTargetNow(best);
+          }
+        }
+      }, true); // capture = true pour s'executer AVANT la verification de la liste vide
+    }
+  }
+})();
