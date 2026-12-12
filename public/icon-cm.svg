@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#071124"/>
+      <stop offset="100%" stop-color="#0f2942"/>
+    </linearGradient>
+    <linearGradient id="neon" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="55%" stop-color="#10b981"/>
+      <stop offset="100%" stop-color="#22d3ee"/>
+    </linearGradient>
+  </defs>
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#bg)" stroke="url(#neon)" stroke-width="4"/>
+  <circle cx="64" cy="64" r="46" fill="none" stroke="rgba(56,189,248,0.22)" stroke-width="2" stroke-dasharray="6 6"/>
+  <!-- Monogramme C + M fusionne -->
+  <path d="M58 38 C38 38 28 49 28 64 C28 79 38 90 58 90" fill="none" stroke="#38bdf8" stroke-width="9" stroke-linecap="round"/>
+  <path d="M56 88 V42 L76 68 L96 42 V88" fill="none" stroke="#10b981" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="96" cy="34" r="5.5" fill="#facc15"/>
+</svg>

@@ -24,7 +24,7 @@ const path = require('path');
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-app.use(express.json());
+app.use(express.json({ limit: '2mb' }));
 
 // Cache Edge Vercel (CDN) sur les routes lentes
 app.use('/api/geocode', (req, res, next) => {
@@ -432,18 +432,73 @@ app.post('/api/live/alert', (req, res) => {
 });
 
 app.post('/api/live/chat', (req, res) => {
-  const { user, text } = req.body || {};
+  const { user, text, audio, duration } = req.body || {};
   const cleanText = String(text || '').trim().slice(0, 220);
-  if (!cleanText) return res.status(400).json({ error: 'Message vide.' });
+  const validAudio = typeof audio === 'string' && audio.startsWith('data:audio/') && audio.length < 1200000 ? audio : null;
+  if (!cleanText && !validAudio) return res.status(400).json({ error: 'Message vide.' });
 
   const msg = {
     id: 'msg-' + Date.now(),
     user: String(user || 'Conducteur Casa').slice(0, 24),
-    text: cleanText,
+    text: cleanText || '🎙️ Message vocal',
+    audio: validAudio,
+    duration: Number(duration) || 0,
     time: Date.now()
   };
   liveState.messages.push(msg);
+  if (liveState.messages.length > 35) liveState.messages = liveState.messages.slice(-35);
   res.json({ ok: true, msg });
+});
+// Rapport Online 100% Gratuit : Meteo Live Casa (Open-Meteo) + Avions Live (OpenSky) + Alertes
+app.get('/api/online-report', async (req, res) => {
+  res.setHeader('Cache-Control', 'public, s-maxage=30, stale-while-revalidate=60');
+  const report = {
+    weather: { temp: null, wind: null, code: 0 },
+    flights: [],
+    alertsCount: (typeof liveState !== 'undefined' && liveState.alerts) ? liveState.alerts.length : 0,
+    updatedAt: Date.now()
+  };
+
+  async function safeJson(url, ms) {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), ms);
+    try {
+      const r = await fetch(url, { signal: ctrl.signal });
+      clearTimeout(t);
+      return r.ok ? await r.json() : null;
+    } catch (_) {
+      clearTimeout(t);
+      return null;
+    }
+  }
+
+  const [meteo, sky] = await Promise.all([
+    safeJson('https://api.open-meteo.com/v1/forecast?latitude=33.5731&longitude=-7.5898&current=temperature_2m,wind_speed_10m,weather_code', 3200),
+    safeJson('https://opensky-network.org/api/states/all?lamin=33.25&lomin=-7.95&lamax=33.75&lomax=-7.25', 3200)
+  ]);
+
+  if (meteo && meteo.current) {
+    report.weather = {
+      temp: Math.round(meteo.current.temperature_2m),
+      wind: Math.round(meteo.current.wind_speed_10m),
+      code: meteo.current.weather_code
+    };
+  }
+
+  if (sky && Array.isArray(sky.states)) {
+    report.flights = sky.states
+      .filter(s => s[5] && s[6])
+      .slice(0, 15)
+      .map(s => ({
+        callsign: (s[1] || 'VOL').trim(),
+        lng: s[5],
+        lat: s[6],
+        alt: Math.round(s[7] || 0),
+        heading: Math.round(s[10] || 0)
+      }));
+  }
+
+  res.json(report);
 });
 if (require.main === module) {
   app.listen(PORT, () => console.log(`CASAMAP actif sur http://localhost:${PORT}`));

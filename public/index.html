@@ -11,13 +11,18 @@
   <link rel="preconnect" href="https://tiles.openfreemap.org" crossorigin />
   <link rel="dns-prefetch" href="https://tiles.openfreemap.org" />
   <link rel="preconnect" href="https://api.tomtom.com" crossorigin />
+  <link rel="icon" href="/icon-cm.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="/icon-192.png" />
 </head>
 <body>
   <div id="app">
     <aside id="sidebar">
-      <div class="brand">
-        <h1>CASA<span>MAP</span></h1>
-        <p>Optimisation 4 arrêts • Casablanca</p>
+            <div class="brand brand-pro">
+        <img src="/icon-cm.svg" alt="Logo CM" class="brand-logo-cm" />
+        <div class="brand-text">
+          <h1>CASA<span>MAP</span></h1>
+          <p>Radar Live &amp; Navigation 3D · Casablanca</p>
+        </div>
       </div>
 
       <div class="section">
@@ -62,6 +67,17 @@
     </aside>
 
     <main id="map">
+      <div id="online-report-hud" class="online-hud">
+        <span class="online-pill"><i class="live-dot"></i>ONLINE</span>
+        <span id="hud-weather" class="online-pill">🌤️ Casa --°C</span>
+        <span id="hud-flights" class="online-pill">✈️ -- vols</span>
+        <span id="hud-alerts" class="online-pill">🚨 -- alertes</span>
+        <div class="map-style-switch">
+          <button type="button" class="style-btn active" data-style="cyber">Cyber 3D</button>
+          <button type="button" class="style-btn" data-style="satellite">Satellite</button>
+          <button type="button" class="style-btn" data-style="day">Jour</button>
+        </div>
+      </div>
       <div id="casa-axes-bar" class="axes-bar">
         <button class="axe-pill" data-lat="33.5892" data-lng="-7.6328" data-name="Zerktouni"><i class="dot orange"></i>Zerktouni</button>
         <button class="axe-pill" data-lat="33.5915" data-lng="-7.6480" data-name="Anfa"><i class="dot green"></i>Anfa</button>
@@ -88,10 +104,12 @@
           <input id="chat-pseudo" type="text" placeholder="Votre pseudo (ex: Ahmed_Casa)" maxlength="24" />
         </div>
         <div id="chat-messages" class="chat-messages"></div>
-        <form id="chat-form" class="chat-form">
-          <input id="chat-input" type="text" placeholder="Info route, bouchon, raccourci..." autocomplete="off" maxlength="220" />
+                <form id="chat-form" class="chat-form">
+          <button type="button" id="btn-voice-rec" class="btn-mic" title="Enregistrer un message vocal">🎙️</button>
+          <input id="chat-input" type="text" placeholder="Message ou cliquez 🎙️ pour vocal..." autocomplete="off" maxlength="220" />
           <button type="submit">Envoyer</button>
         </form>
+        <div id="rec-status" class="rec-status hidden">🔴 Enregistrement vocal : <span id="rec-timer">0:00</span> (recliquez 🎙️ pour envoyer)</div>
       </div>
     </main>
   </div>

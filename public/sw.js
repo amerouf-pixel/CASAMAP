@@ -1,4 +1,4 @@
-const CACHE_NAME = 'casamap-v5';
+const CACHE_NAME = 'casamap-v6';
 
 self.addEventListener('install', () => self.skipWaiting());
 

@@ -1237,3 +1237,225 @@ document.addEventListener('click', (e) => {
   }
   setTimeout(injectPins, 1200);
 })();
+// UPGRADE PRO V6 : Carte Speciale Cyber 3D / Satellite HD, Rapport Online Temps Reel & Chat Vocal
+(function initCasaProV6() {
+  if (typeof map === 'undefined') return;
+
+  // --- A. CARTE SPECIALE : CYBER 3D (NEON) / SATELLITE HD / JOUR ---
+  const SATELLITE_STYLE = {
+    version: 8,
+    sources: {
+      'esri-sat': {
+        type: 'raster',
+        tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
+        tileSize: 256,
+        attribution: 'Esri World Imagery'
+      }
+    },
+    layers: [{ id: 'esri-sat-layer', type: 'raster', source: 'esri-sat' }]
+  };
+
+  function enhanceCyber3D() {
+    const style = map.getStyle();
+    if (!style || !style.sources) return;
+    let vectorSource = null;
+    for (const [id, src] of Object.entries(style.sources)) {
+      if (src.type === 'vector') { vectorSource = id; break; }
+    }
+    if (!vectorSource) return;
+
+    if (!map.getLayer('casamap-cyber-3d')) {
+      const layers = style.layers || [];
+      const labelLayerId = layers.find(l => l.type === 'symbol' && l.layout && l.layout['text-field'])?.id;
+      try {
+        map.addLayer({
+          id: 'casamap-cyber-3d',
+          source: vectorSource,
+          'source-layer': 'building',
+          type: 'fill-extrusion',
+          minzoom: 12.5,
+          paint: {
+            'fill-extrusion-color': [
+              'interpolate', ['linear'],
+              ['coalesce', ['get', 'render_height'], ['get', 'height'], 12],
+              0, '#0f2942',
+              15, '#0284c7',
+              35, '#10b981',
+              70, '#38bdf8',
+              110, '#f59e0b'
+            ],
+            'fill-extrusion-height': ['coalesce', ['get', 'render_height'], ['get', 'height'], 15],
+            'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], ['get', 'min_height'], 0],
+            'fill-extrusion-opacity': 0.88,
+            'fill-extrusion-vertical-gradient': true
+          }
+        }, labelLayerId);
+      } catch (_) {}
+    }
+
+    try {
+      map.setLight({ anchor: 'viewport', color: '#38bdf8', intensity: 0.75, position: [1.5, 210, 35] });
+    } catch (_) {}
+  }
+
+  function switchMapStyle(mode) {
+    document.querySelectorAll('.style-btn').forEach(b => b.classList.toggle('active', b.dataset.style === mode));
+    if (mode === 'cyber') {
+      map.setStyle('https://tiles.openfreemap.org/styles/dark');
+      map.once('style.load', () => {
+        enhanceCyber3D();
+        map.easeTo({ pitch: 55, bearing: -18, duration: 900 });
+      });
+    } else if (mode === 'satellite') {
+      map.setStyle(SATELLITE_STYLE);
+      map.once('style.load', () => {
+        map.easeTo({ pitch: 45, duration: 800 });
+      });
+    } else {
+      map.setStyle('https://tiles.openfreemap.org/styles/liberty');
+      map.once('style.load', () => {
+        enhanceCyber3D();
+        map.easeTo({ pitch: 35, bearing: 0, duration: 800 });
+      });
+    }
+  }
+
+  document.querySelectorAll('.style-btn').forEach(btn => {
+    btn.addEventListener('click', () => switchMapStyle(btn.dataset.style));
+  });
+
+  // Activer la Carte Speciale Cyber 3D des le demarrage pour l'effet waouh
+  setTimeout(() => switchMapStyle('cyber'), 300);
+
+  // --- B. RAPPORT ONLINE TEMPS REEL (METEO CASA + AVIONS LIVE + ALERTES) ---
+  let flightMarkers = [];
+
+  async function updateOnlineReport() {
+    try {
+      const r = await fetch('/api/online-report');
+      if (!r.ok) return;
+      const data = await r.json();
+
+      const wEl = document.getElementById('hud-weather');
+      const fEl = document.getElementById('hud-flights');
+      const aEl = document.getElementById('hud-alerts');
+
+      if (wEl && data.weather && data.weather.temp !== null) {
+        wEl.textContent = `🌤️ Casa ${data.weather.temp}°C · ${data.weather.wind} km/h`;
+      }
+      if (fEl) fEl.textContent = `✈️ ${(data.flights || []).length} vols live`;
+      if (aEl) aEl.textContent = `🚨 ${data.alertsCount || 0} alertes`;
+
+      // Afficher les avions reels sur la carte de Casablanca
+      flightMarkers.forEach(m => m.remove());
+      flightMarkers = [];
+      (data.flights || []).forEach(fl => {
+        const el = document.createElement('div');
+        el.className = 'flight-pin';
+        el.textContent = '✈️';
+        el.style.transform = `rotate(${(fl.heading || 0) - 45}deg)`;
+        const pop = new maplibregl.Popup({ offset: 14 }).setHTML(
+          `<div class="popup-card"><h3>✈️ Vol ${fl.callsign}</h3><p>Altitude : ${fl.alt} m · Cap : ${fl.heading}°</p><small>Radar temps réel Casablanca</small></div>`
+        );
+        const mk = new maplibregl.Marker({ element: el }).setLngLat([fl.lng, fl.lat]).setPopup(pop).addTo(map);
+        flightMarkers.push(mk);
+      });
+    } catch (_) {}
+  }
+
+  updateOnlineReport();
+  setInterval(updateOnlineReport, 25000);
+
+  // --- C. MESSAGES VOCAUX (WHATSAPP) DANS LE CHAT ADHERENTS ---
+  const btnMic = document.getElementById('btn-voice-rec');
+  const recStatus = document.getElementById('rec-status');
+  const recTimer = document.getElementById('rec-timer');
+  const pseudoInput = document.getElementById('chat-pseudo');
+  const messagesEl = document.getElementById('chat-messages');
+
+  // Enrichir le rendu du chat pour afficher le lecteur audio sur les notes vocales
+  async function syncVoiceChatUI() {
+    if (!messagesEl) return;
+    try {
+      const r = await fetch('/api/live');
+      if (!r.ok) return;
+      const data = await r.json();
+      messagesEl.innerHTML = '';
+      (data.messages || []).forEach(m => {
+        const d = new Date(m.time);
+        const t = d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+        const div = document.createElement('div');
+        div.className = 'chat-bubble';
+        const audioHtml = m.audio ? `<audio class="chat-audio" controls src="${m.audio}"></audio>` : '';
+        div.innerHTML = `<small>${t}</small><strong>${m.user}</strong><br/>${m.text}${audioHtml}`;
+        messagesEl.appendChild(div);
+      });
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+    } catch (_) {}
+  }
+
+  if (btnMic && navigator.mediaDevices && window.MediaRecorder) {
+    let mediaRecorder = null;
+    let chunks = [];
+    let recSec = 0;
+    let recInterval = null;
+
+    btnMic.addEventListener('click', async () => {
+      // Si enregistrement en cours -> arreter et envoyer
+      if (mediaRecorder && mediaRecorder.state === 'recording') {
+        mediaRecorder.stop();
+        return;
+      }
+
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        chunks = [];
+        recSec = 0;
+        mediaRecorder = new MediaRecorder(stream);
+
+        mediaRecorder.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };
+        mediaRecorder.onstop = async () => {
+          clearInterval(recInterval);
+          btnMic.classList.remove('recording');
+          if (recStatus) recStatus.classList.add('hidden');
+          stream.getTracks().forEach(t => t.stop());
+
+          const blob = new Blob(chunks, { type: mediaRecorder.mimeType || 'audio/webm' });
+          const reader = new FileReader();
+          reader.onloadend = async () => {
+            const user = (pseudoInput && pseudoInput.value.trim()) || 'Conducteur Casa';
+            await fetch('/api/live/chat', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                user,
+                text: `🎙️ Note vocale (${recSec}s)`,
+                audio: reader.result,
+                duration: recSec
+              })
+            });
+            syncVoiceChatUI();
+          };
+          reader.readAsDataURL(blob);
+        };
+
+        mediaRecorder.start();
+        btnMic.classList.add('recording');
+        if (recStatus) recStatus.classList.remove('hidden');
+        if (recTimer) recTimer.textContent = '0:00';
+
+        recInterval = setInterval(() => {
+          recSec++;
+          if (recTimer) recTimer.textContent = `0:${String(recSec).padStart(2, '0')}`;
+          if (recSec >= 15 && mediaRecorder.state === 'recording') mediaRecorder.stop();
+        }, 1000);
+      } catch (_) {
+        alert('Autorisez le micro dans votre navigateur pour envoyer un message vocal.');
+      }
+    });
+  }
+
+  // Mettre a jour le chat avec support audio a l'ouverture
+  const btnLive = document.getElementById('btn-live');
+  if (btnLive) btnLive.addEventListener('click', () => setTimeout(syncVoiceChatUI, 250));
+})();
