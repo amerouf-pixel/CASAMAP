@@ -1,4 +1,4 @@
-﻿let voiceEnabled = true;
+let voiceEnabled = true;
 
 function speakText(text) {
   if (!voiceEnabled || !('speechSynthesis' in window) || !text) return;
@@ -599,3 +599,151 @@ document.addEventListener('click', (e) => {
   });
 })();
 
+
+// Vue 3D Futuriste Amelioree + Reseau Tramway + Axes critiques Casablanca
+(function initEnhanced3DAndExtras() {
+  // 1. Remplacer le comportement du bouton Vue 3D par la version Haute Definition
+  const oldBtn3D = document.getElementById('btn-3d');
+  if (oldBtn3D) {
+    const btn3D = oldBtn3D.cloneNode(true);
+    oldBtn3D.parentNode.replaceChild(btn3D, oldBtn3D);
+
+    let is3D = false;
+
+    function getVectorSourceId() {
+      const style = map.getStyle();
+      if (!style || !style.sources) return null;
+      for (const [id, src] of Object.entries(style.sources)) {
+        if (src.type === 'vector') return id;
+      }
+      return null;
+    }
+
+    function ensure3DBuildings() {
+      const sourceId = getVectorSourceId();
+      if (!sourceId) return;
+
+      if (map.getLayer('casamap-3d-buildings')) return;
+
+      // Trouver la premiere couche de labels pour placer les batiments 3D juste dessous
+      const layers = map.getStyle().layers || [];
+      const labelLayerId = layers.find(l => l.type === 'symbol' && l.layout && l.layout['text-field'])?.id;
+
+      map.addLayer({
+        id: 'casamap-3d-buildings',
+        source: sourceId,
+        'source-layer': 'building',
+        type: 'fill-extrusion',
+        minzoom: 13.5,
+        paint: {
+          'fill-extrusion-color': [
+            'interpolate', ['linear'],
+            ['coalesce', ['get', 'render_height'], ['get', 'height'], 12],
+            0, '#1e293b',
+            15, '#334155',
+            30, '#0284c7',
+            60, '#0ea5e9',
+            100, '#10b981'
+          ],
+          'fill-extrusion-height': [
+            'interpolate', ['linear'], ['zoom'],
+            13.5, 0,
+            14.5, ['coalesce', ['get', 'render_height'], ['get', 'height'], 14]
+          ],
+          'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], ['get', 'min_height'], 0],
+          'fill-extrusion-opacity': 0.88,
+          'fill-extrusion-vertical-gradient': true
+        }
+      }, labelLayerId);
+    }
+
+    btn3D.addEventListener('click', () => {
+      is3D = !is3D;
+      btn3D.classList.toggle('active', is3D);
+
+      if (is3D) {
+        ensure3DBuildings();
+        if (map.getLayer('casamap-3d-buildings')) {
+          map.setLayoutProperty('casamap-3d-buildings', 'visibility', 'visible');
+        }
+        try {
+          map.setLight({ anchor: 'viewport', color: '#e0f2fe', intensity: 0.7, position: [1.5, 210, 35] });
+        } catch (_) {}
+        map.easeTo({
+          pitch: 62,
+          bearing: -24,
+          zoom: Math.max(map.getZoom(), 15.8),
+          duration: 1300
+        });
+      } else {
+        if (map.getLayer('casamap-3d-buildings')) {
+          map.setLayoutProperty('casamap-3d-buildings', 'visibility', 'none');
+        }
+        map.easeTo({ pitch: 0, bearing: 0, duration: 900 });
+      }
+    });
+  }
+
+  // 2. Bouton Tramway Casablanca (T1-T4)
+  const btnTram = document.getElementById('btn-tram');
+  if (btnTram) {
+    let tramActive = false;
+    let tramCache = null;
+
+    btnTram.addEventListener('click', async () => {
+      tramActive = !tramActive;
+      btnTram.classList.toggle('active', tramActive);
+
+      if (!tramActive) {
+        if (map.getLayer('tram-glow')) map.setLayoutProperty('tram-glow', 'visibility', 'none');
+        if (map.getLayer('tram-line')) map.setLayoutProperty('tram-line', 'visibility', 'none');
+        return;
+      }
+
+      try {
+        if (!tramCache) {
+          const r = await fetch('/api/tramway');
+          tramCache = await r.json();
+        }
+        if (!map.getSource('tram-source')) {
+          map.addSource('tram-source', { type: 'geojson', data: tramCache });
+          map.addLayer({
+            id: 'tram-glow',
+            type: 'line',
+            source: 'tram-source',
+            paint: { 'line-color': '#f59e0b', 'line-width': 8, 'line-opacity': 0.28, 'line-blur': 4 }
+          });
+          map.addLayer({
+            id: 'tram-line',
+            type: 'line',
+            source: 'tram-source',
+            layout: { 'line-join': 'round', 'line-cap': 'round' },
+            paint: { 'line-color': '#fbbf24', 'line-width': 3.2, 'line-opacity': 0.95 }
+          });
+        } else {
+          map.setLayoutProperty('tram-glow', 'visibility', 'visible');
+          map.setLayoutProperty('tram-line', 'visibility', 'visible');
+        }
+      } catch (_) {
+        tramActive = false;
+        btnTram.classList.remove('active');
+        alert('Réseau Tramway temporairement indisponible.');
+      }
+    });
+  }
+
+  // 3. Clic sur les 5 axes critiques de Casablanca (vol camera fluide)
+  document.querySelectorAll('.axe-pill').forEach(pill => {
+    pill.addEventListener('click', () => {
+      const lat = Number(pill.dataset.lat);
+      const lng = Number(pill.dataset.lng);
+      map.flyTo({
+        center: [lng, lat],
+        zoom: 15.6,
+        pitch: 55,
+        bearing: -15,
+        duration: 1400
+      });
+    });
+  });
+})();

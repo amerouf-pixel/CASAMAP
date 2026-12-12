@@ -351,6 +351,36 @@ app.get('/api/isochrone', async (req, res) => {
     res.status(500).json({ error: 'Impossible de calculer la zone accessible.' });
   }
 });
+// Reseau Tramway Casablanca (T1-T4) via Overpass avec Cache Edge 24h
+app.get('/api/tramway', async (req, res) => {
+  res.setHeader('Cache-Control', 'public, s-maxage=86400, stale-while-revalidate=604800');
+  const query = `[out:json][timeout:12];(way["railway"="tram"](33.48,-7.72,33.66,-7.45););out geom;`;
+  try {
+    const fetcher = typeof fetchOverpass === 'function'
+      ? (opts) => fetchOverpass(opts)
+      : (opts) => fetch('https://overpass-api.de/api/interpreter', opts);
+
+    const r = await fetcher({
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: 'data=' + encodeURIComponent(query)
+    });
+    const data = await r.json();
+    const features = (data.elements || [])
+      .filter(el => el.type === 'way' && Array.isArray(el.geometry))
+      .map(el => ({
+        type: 'Feature',
+        properties: { name: el.tags?.name || 'Tramway Casablanca' },
+        geometry: {
+          type: 'LineString',
+          coordinates: el.geometry.map(pt => [pt.lon, pt.lat])
+        }
+      }));
+    res.json({ type: 'FeatureCollection', features });
+  } catch (_) {
+    res.status(500).json({ error: 'Impossible de charger le réseau Tramway.' });
+  }
+});
 if (require.main === module) {
   app.listen(PORT, () => console.log(`CASAMAP actif sur http://localhost:${PORT}`));
 }

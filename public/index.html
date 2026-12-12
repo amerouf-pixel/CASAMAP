@@ -28,7 +28,7 @@
         </div><ul id="search-suggestions" class="suggestions hidden"></ul></div>
         <div class="row">
           <button id="btn-gps" class="btn-secondary"><svg class="btn-icon-lg" viewBox="0 0 24 24"><path fill="#EF4444" d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z"/><circle cx="12" cy="9" r="3" fill="#FFFFFF"/></svg><span>Ma position</span></button>
-          <button id="btn-traffic" class="btn-secondary hidden"><svg class="btn-icon-lg" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="3" fill="#1E293B" stroke="#94A3B8" stroke-width="1.5"/><circle cx="12" cy="6.5" r="2.2" fill="#EF4444"/><circle cx="12" cy="12" r="2.2" fill="#FACC15"/><circle cx="12" cy="17.5" r="2.2" fill="#22C55E"/></svg><span>Trafic Live</span></button><button id="btn-3d" class="btn-secondary"><svg class="btn-icon-lg" viewBox="0 0 24 24"><polygon points="12,2 21,7 12,12 3,7" fill="#38BDF8"/><polygon points="3,7 12,12 12,22 3,17" fill="#0284C7"/><polygon points="21,7 12,12 12,22 21,17" fill="#10B981"/></svg><span>Vue 3D</span></button><button id="btn-iso" class="btn-secondary"><svg class="btn-icon-lg" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8" fill="#0EA5E9" stroke="#E0F2FE" stroke-width="1.5"/><path d="M12 9v4l3 2" stroke="#FACC15" stroke-width="2.2" stroke-linecap="round" fill="none"/><rect x="9" y="2" width="6" height="2" rx="1" fill="#FACC15"/></svg><span>Zone 10 min</span></button><button id="btn-voice" class="btn-secondary active"><svg class="btn-icon-lg" viewBox="0 0 24 24"><polygon points="11,5 6,9 2,9 2,15 6,15 11,19" fill="#38BDF8"/><path d="M15.5 8.5a5 5 0 0 1 0 7" stroke="#22C55E" stroke-width="2.2" stroke-linecap="round" fill="none"/><path d="M19 5a10 10 0 0 1 0 14" stroke="#22C55E" stroke-width="2.2" stroke-linecap="round" fill="none"/></svg><span>Voix: ON</span></button>
+          <button id="btn-traffic" class="btn-secondary hidden"><svg class="btn-icon-lg" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="3" fill="#1E293B" stroke="#94A3B8" stroke-width="1.5"/><circle cx="12" cy="6.5" r="2.2" fill="#EF4444"/><circle cx="12" cy="12" r="2.2" fill="#FACC15"/><circle cx="12" cy="17.5" r="2.2" fill="#22C55E"/></svg><span>Trafic Live</span></button><button id="btn-3d" class="btn-secondary"><svg class="btn-icon-lg" viewBox="0 0 24 24"><polygon points="12,2 21,7 12,12 3,7" fill="#38BDF8"/><polygon points="3,7 12,12 12,22 3,17" fill="#0284C7"/><polygon points="21,7 12,12 12,22 21,17" fill="#10B981"/></svg><span>Vue 3D</span></button><button id="btn-iso" class="btn-secondary"><svg class="btn-icon-lg" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8" fill="#0EA5E9" stroke="#E0F2FE" stroke-width="1.5"/><path d="M12 9v4l3 2" stroke="#FACC15" stroke-width="2.2" stroke-linecap="round" fill="none"/><rect x="9" y="2" width="6" height="2" rx="1" fill="#FACC15"/></svg><span>Zone 10 min</span></button><button id="btn-voice" class="btn-secondary active"><svg class="btn-icon-lg" viewBox="0 0 24 24"><polygon points="11,5 6,9 2,9 2,15 6,15 11,19" fill="#38BDF8"/><path d="M15.5 8.5a5 5 0 0 1 0 7" stroke="#22C55E" stroke-width="2.2" stroke-linecap="round" fill="none"/><path d="M19 5a10 10 0 0 1 0 14" stroke="#22C55E" stroke-width="2.2" stroke-linecap="round" fill="none"/></svg><span>Voix: ON</span></button><button id="btn-tram" class="btn-secondary"><svg class="btn-icon-lg" viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="15" rx="3" fill="#F59E0B" stroke="#FEF3C7" stroke-width="1.4"/><rect x="7.5" y="6" width="9" height="5" rx="1" fill="#0F172A"/><circle cx="9" cy="14.5" r="1.2" fill="#FFFFFF"/><circle cx="15" cy="14.5" r="1.2" fill="#FFFFFF"/><path d="M8 18 6 21m10-3 2 3M9 3l3-2 3 2" stroke="#FDE68A" stroke-width="1.6" stroke-linecap="round"/></svg><span>Tramway</span></button>
         </div>
         <span id="start-coords" class="hint">Cliquez sur la carte ou recherchez un quartier</span>
       </div>
@@ -61,7 +61,14 @@
       </div>
     </aside>
 
-    <main id="map"><div id="map-badge" class="map-badge hidden"></div></main>
+    <main id="map">
+      <div id="casa-axes-bar" class="axes-bar">
+        <button class="axe-pill" data-lat="33.5892" data-lng="-7.6328" data-name="Zerktouni"><i class="dot orange"></i>Zerktouni</button>
+        <button class="axe-pill" data-lat="33.5915" data-lng="-7.6480" data-name="Anfa"><i class="dot green"></i>Anfa</button>
+        <button class="axe-pill" data-lat="33.5295" data-lng="-7.6410" data-name="Sidi Maârouf"><i class="dot red"></i>Sidi Maârouf</button>
+        <button class="axe-pill" data-lat="33.5620" data-lng="-7.5900" data-name="Rocade"><i class="dot orange"></i>Rocade</button>
+        <button class="axe-pill" data-lat="33.5990" data-lng="-7.6740" data-name="Corniche"><i class="dot green"></i>Corniche</button>
+      </div><div id="map-badge" class="map-badge hidden"></div></main>
   </div>
 
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
