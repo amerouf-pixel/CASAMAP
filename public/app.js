@@ -1127,3 +1127,70 @@ document.addEventListener('click', (e) => {
   refreshLiveFeed();
   setInterval(refreshLiveFeed, 6000);
 })();
+// Correctif V4 : Liste deroulante garantie sur Point d'arrivee + Auto-validation
+(function initCasaDestFixV4() {
+  function attach() {
+    const destInput = document.getElementById('dest-input');
+    const destSug = document.getElementById('dest-suggestions');
+    const chipsEl = document.getElementById('selected-stops');
+    if (!destInput || !destSug || !chipsEl || typeof window.searchCasaDB !== 'function') return;
+
+    window.selectedTargets = window.selectedTargets || [];
+
+    function renderChipsV4() {
+      chipsEl.innerHTML = '';
+      window.selectedTargets.forEach((t, idx) => {
+        const chip = document.createElement('span');
+        chip.className = 'stop-chip';
+        chip.innerHTML = `${t.icon || '📍'} ${t.label} <button type="button">&times;</button>`;
+        chip.querySelector('button').addEventListener('click', () => {
+          window.selectedTargets.splice(idx, 1);
+          renderChipsV4();
+        });
+        chipsEl.appendChild(chip);
+      });
+    }
+
+    function addTargetV4(item) {
+      if (window.selectedTargets.length >= 4) return;
+      window.selectedTargets.push(item);
+      renderChipsV4();
+      destInput.value = '';
+      destSug.classList.add('hidden');
+    }
+
+    function showList() {
+      const matches = window.searchCasaDB(destInput.value, true);
+      destSug.innerHTML = '';
+      matches.forEach(item => {
+        const li = document.createElement('li');
+        const tag = item.type === 'category' ? 'Commerce' : 'Quartier / Lieu';
+        li.innerHTML = `${item.icon} ${item.label} <span class="sug-tag">${tag}</span>`;
+        li.addEventListener('pointerdown', (e) => {
+          e.preventDefault();
+          addTargetV4(item);
+        });
+        destSug.appendChild(li);
+      });
+      destSug.classList.toggle('hidden', matches.length === 0);
+    }
+
+    destInput.addEventListener('focus', showList);
+    destInput.addEventListener('click', showList);
+    destInput.addEventListener('input', showList);
+
+    const btnOpt = document.getElementById('btn-optimize');
+    if (btnOpt) {
+      btnOpt.addEventListener('click', () => {
+        const val = destInput.value.trim();
+        if (val && window.selectedTargets.length === 0) {
+          const best = window.searchCasaDB(val, true)[0];
+          if (best) addTargetV4(best);
+        }
+      }, true);
+    }
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', attach);
+  else attach();
+})();
