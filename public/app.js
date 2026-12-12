@@ -27,7 +27,7 @@ let is3D = false;
 
 const map = new maplibregl.Map({
   container: 'map',
-  style: 'https://tiles.openfreemap.org/styles/positron',
+  style: 'https://tiles.openfreemap.org/styles/liberty',
   center: [startPoint.lng, startPoint.lat],
   zoom: 12.5,
   pitch: 0,
@@ -1193,4 +1193,47 @@ document.addEventListener('click', (e) => {
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', attach);
   else attach();
+})();
+// Correctif V5 : Affichage garanti des boutiques, supermarches, stations et monuments sur la carte
+(function renderCasaAssetsNowV5() {
+  const CASA_POIS_V5 = [
+    { name: 'Mosquée Hassan II', icon: '🕌', cat: 'landmark', lat: 33.6085, lng: -7.6327 },
+    { name: 'Twin Center', icon: '🏙️', cat: 'landmark', lat: 33.5868, lng: -7.6322 },
+    { name: 'CFC Tower', icon: '🏢', cat: 'landmark', lat: 33.5628, lng: -7.6625 },
+    { name: 'Morocco Mall', icon: '🛍️', cat: 'mall', lat: 33.5759, lng: -7.7064 },
+    { name: 'AnfaPlace Mall', icon: '🛍️', cat: 'mall', lat: 33.5983, lng: -7.6657 },
+    { name: 'Marina Shopping', icon: '🛍️', cat: 'mall', lat: 33.6064, lng: -7.6169 },
+    { name: 'Marjane Californie', icon: '🛒', cat: 'mall', lat: 33.5415, lng: -7.6238 },
+    { name: 'Marjane Hay Hassani', icon: '🛒', cat: 'mall', lat: 33.5588, lng: -7.6745 },
+    { name: 'Marjane Aïn Sebaâ', icon: '🛒', cat: 'mall', lat: 33.6035, lng: -7.5350 },
+    { name: 'Carrefour Sidi Maârouf', icon: '🛒', cat: 'mall', lat: 33.5335, lng: -7.6395 },
+    { name: 'Afriquia Corniche', icon: '⛽', cat: 'fuel', lat: 33.5938, lng: -7.6710 },
+    { name: 'Shell Zerktouni', icon: '⛽', cat: 'fuel', lat: 33.5895, lng: -7.6380 },
+    { name: 'Total Sidi Maârouf', icon: '⛽', cat: 'fuel', lat: 33.5360, lng: -7.6375 },
+    { name: 'Afriquia Rocade', icon: '⛽', cat: 'fuel', lat: 33.5615, lng: -7.5955 }
+  ];
+
+  function injectPins() {
+    if (typeof map === 'undefined' || typeof maplibregl === 'undefined') return;
+    if (window.__casaAssetsInjectedV5) return;
+    window.__casaAssetsInjectedV5 = true;
+
+    CASA_POIS_V5.forEach(a => {
+      const el = document.createElement('div');
+      el.className = 'casa-asset-pin ' + a.cat;
+      el.innerHTML = `${a.icon} <span>${a.name}</span>`;
+      el.addEventListener('click', () => {
+        map.flyTo({ center: [a.lng, a.lat], zoom: 16.2, pitch: 60, duration: 1000 });
+      });
+      new maplibregl.Marker({ element: el, anchor: 'bottom' })
+        .setLngLat([a.lng, a.lat])
+        .addTo(map);
+    });
+  }
+
+  if (typeof map !== 'undefined') {
+    if (map.loaded()) injectPins();
+    else map.on('load', injectPins);
+  }
+  setTimeout(injectPins, 1200);
 })();
